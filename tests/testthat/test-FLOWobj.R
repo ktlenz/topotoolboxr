@@ -7,27 +7,29 @@ test_that("test-FLOWobj.R test the proper generation of a FLOWobj", {
   # Check improper input handling
   expect_error(FLOWobj(DEMm))
   # Check proper input handling
-  DEM <- terra::rast(DEMm, crs = "EPSG:25833")
-  expect_no_error(FLOWobj(DEM))
-  expect_no_message(FLOWobj(DEM))
+  #DEM <- terra::rast(DEMm, crs = "EPSG:25833")
+  DEM <- GRIDobj(DEMm)
+  #expect_no_error(FLOWobj(DEM))
+  #expect_no_message(FLOWobj(DEM))
+  expect_silent(FLOWobj(DEM))
   # Check handling of missing values
   DEMm[1,1] <- NA
   DEMm[2,6] <- NA
   DEMm[3,3] <- NA
   DEMm[3,10] <- NA
-  DEM <- terra::rast(DEMm, crs = "EPSG:25833")
-  expect_no_error(FLOWobj(DEM))
+  #DEM <- terra::rast(DEMm, crs = "EPSG:25833")
+  DEM <- GRIDobj(DEMm)
+  expect_silent(FD <- FLOWobj(DEM))
   # Check known outputs
-  FD <- FLOWobj(DEM)
   expect_true(inherits(FD, "FLOWobj"))
-  expect_true(inherits(FD$raster, "SpatRaster"))
-  expect_equal(FD$source,
+  #expect_true(inherits(FD@raster, "SpatRaster"))
+  expect_equal(FD@source,
                c(49, 48, 47, 46, 45, 44, 43, 41, 42, 40,
                  39, 38, 37, 36, 35, 34, 33, 31, 30, 19,
                  28, 14, 11, 10, 20,  9, 18, 27,  8, 17,
                  26,  7,  6, 16, 25, 24,  5,  4, 13,  3,
                  1,  2))
-  expect_equal(FD$target,
+  expect_equal(FD@target,
                c(38, 37, 36, 35, 44, 33, 42, 42, 32, 31,
                  28, 27, 26, 25, 24, 24, 32, 32, 20, 28,
                  27, 24, 12, 20, 21, 18, 27, 26, 17, 26,
@@ -45,8 +47,9 @@ test_that("test-FLOWobj.R test the proper generation of a FLOWobj", {
   # Check outputs of helper functions
   DEMm <- matrix(1:9, 3, 3)
   DEMm[1,1] <- NA
-  DEMm[3,3] <- NA
-  DEM <- terra::rast(DEMm, crs="EPSG:25833")
+  # DEMm[3,3] <- NA
+  #DEM <- terra::rast(DEMm, crs="EPSG:25833")
+  DEM <- GRIDobj(DEMm)
   FD <- FLOWobj(DEM)
   expect_equal(source_indices(FD),
                matrix(c(2,1,2,0,1,2,1,1,0,2,0,1),

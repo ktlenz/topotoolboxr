@@ -1,18 +1,23 @@
 test_that("Checks if each use case creates a GRIDobj without errors and
           preserves properties.", {
+            data(srtm_bigtujunga30m_utm11)
             # Case 1: GRIDobj(NULL)
             expect_silent(
-              GRIDobj(NULL)
+              dem <- GRIDobj(NULL)
             )
             expect_true(
-              inherits(GRIDobj(NULL), "GRIDobj")
+              inherits(dem, "GRIDobj")
             )
-            # Case 2: GRIDobj("path/to/file")
-            demp <- system.file("extdata",
-                                "srtm_bigtujunga30m_utm11.tif",
-                                package = "topotoolboxr")
+            # Case 2: GRIDobj(PackedSpatRaster)
             expect_silent(
-              dem <- GRIDobj(demp)
+              dem <- GRIDobj(srtm_bigtujunga30m_utm11)
+            )
+            expect_true(
+              inherits(dem, "GRIDobj")
+            )
+            # Case 3: GRIDobj(SpatRaster)
+            expect_silent(
+              dem <- GRIDobj(terra::unwrap(srtm_bigtujunga30m_utm11))
             )
             expect_true(
               inherits(dem, "GRIDobj")
@@ -26,14 +31,11 @@ test_that("Checks if each use case creates a GRIDobj without errors and
             crs <- "EPSG:25833"
             demr <- terra::rast(m, crs = crs)
             expect_silent(
-              GRIDobj(demr)
+              dem <- GRIDobj(demr)
             )
             expect_true(
-              inherits(GRIDobj(demr), "GRIDobj")
+              inherits(dem, "GRIDobj")
             )
-            data(srtm_bigtujunga30m_utm11)
-            dem <- GRIDobj(srtm_bigtujunga30m_utm11)
-            expect_true(inherits(dem, "GRIDobj"))
             # Case 4.1: GRIDobj(Z)
             expect_silent(
               dem <- GRIDobj(m)
@@ -42,7 +44,7 @@ test_that("Checks if each use case creates a GRIDobj without errors and
               inherits(GRIDobj(m), "GRIDobj")
             )
             expect_true(
-              all(m == matrix(terra::values(dem$raster), 5, 10, byrow = TRUE))
+              all(m == dem@z)
             )
             # Case 4.2: GRIDobj(Z, cs)
             cs <- 2
@@ -50,20 +52,20 @@ test_that("Checks if each use case creates a GRIDobj without errors and
               dem <- GRIDobj(m, cs)
             )
             expect_true(
-              inherits(GRIDobj(m, cs), "GRIDobj")
+              inherits(dem, "GRIDobj")
             )
             expect_true(
-              all(terra::res(dem$raster) == cs)
+              all(dem@cellsize == cs)
             )
             # Case 4.3: GRIDobj(Z, cs, crs)
             expect_silent(
               dem <- GRIDobj(m, cs, crs = crs)
             )
             expect_true(
-              inherits(GRIDobj(m, cs, crs = crs), "GRIDobj")
+              inherits(dem, "GRIDobj")
             )
             expect_true(
-              identical(terra::crs(demr), terra::crs(dem$raster))
+              identical(crs, dem@crs)
             )
             # Case 4.4: GRIDobj(Z, x, y)
             x <- 2:(dim(m)[2] + 1)
@@ -72,24 +74,24 @@ test_that("Checks if each use case creates a GRIDobj without errors and
               dem <- GRIDobj(m, x, y)
             )
             expect_true(
-              inherits(GRIDobj(m, x, y), "GRIDobj")
+              inherits(dem, "GRIDobj")
             )
             # Case 5.1: GRIDobj(TTobj)
             expect_silent(
               demg <- GRIDobj(dem)
             )
             expect_true(
-              inherits(GRIDobj(dem), "GRIDobj")
+              inherits(demg, "GRIDobj")
             )
             expect_true(
-              is.double(get_grid_data(demg$raster)$z)
+              is.double(demg@z)
             )
             # Case 5.2: GRIDobj(TTobj, 'class')
             expect_true(
-              is.integer(get_grid_data(GRIDobj(dem, "integer")$raster)$z)
+              is.integer(GRIDobj(dem, "integer")@z)
             )
             expect_true(
-              is.logical(get_grid_data(GRIDobj(dem, "logical")$raster)$z)
+              is.logical(GRIDobj(dem, "logical")@z)
             )
             # Case 5.3: GRIDobj(TTobj, Z)
             expect_error(

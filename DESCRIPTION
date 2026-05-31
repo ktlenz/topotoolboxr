@@ -7,6 +7,7 @@ Maintainer: Domenic Bartha <bartha1@uni-potsdam.de>
 Depends: R (>= 4.1.0),
 	 terra,
      colorspace,
+     fields,
      OpenImageR
 License: GPL-3 + file LICENSE
 Description: Topotoolboxr provides an R interface to TopoToolbox, a set of tools for digital terrain analysis and landscape evolution modeling.
@@ -18,3 +19,26 @@ Suggests:
     testthat (>= 3.1.5),
     plotly
 Config/testthat/edition: 3
+Collate: 
+    'Aclasses.R'
+    'generics.R'
+    'statistics.R'
+    'GRIDobj.R'
+    'FLOWobj.R'
+    'GRIDobj2pm.R'
+    'coerce.R'
+    'data.R'
+    'fillsinks.R'
+    'flow_accumulation.R'
+    'flow_routing_d8_carve.R'
+    'flow_routing_d8_edgelist.R'
+    'gradient8.R'
+    'gwdt.R'
+    'gwdt_computecosts.R'
+    'has_topotoolbox.R'
+    'hillshade.R'
+    'identifyflats.R'
+    'methods.R'
+    'topotoolboxr-package.R'
+    'utils.R'
+    'zzz.R'

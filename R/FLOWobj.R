@@ -1,216 +1,92 @@
-#' Create instance of a FLOWobj
+#' @include GRIDobj.R
+#' @rdname FLOWobj
+#' @method FLOWobj GRIDobj
+#' @exportMethod FLOWobj
+setMethod(
+  "FLOWobj",
+  signature = "GRIDobj",
+  definition = function(
+      dem,
+      bc = NULL,
+      hybrid = TRUE) {
+
+    dem_filled <- fillsinks(dem = dem, bc = bc, hybrid = hybrid)
+    flats <- identifyflats(dem_filled)
+
+    d <- as.vector(dem)
+    output <- single(length(d)) # Preallocate output for all computations
+
+    # flow_routing_d8_edgelist
+    results <- .C(
+      "wrap_flow_object",
+      edge_countR = integer(1),
+      sourceR = as.integer(output), # ptrdiff_t
+      targetR = as.integer(output), # ptrdiff_t
+      flatsR = as.integer(as.vector(flats)), # uint32?
+      filled_demR = as.single(as.vector(dem_filled)), # float
+      original_demR = as.single(d), # float
+      dimsR = as.integer(dim_cr(dem)), # ptrdiff_t
+      NAOK = TRUE
+    )
+
+    # Create FLOWobj
+    new("FLOWobj",
+        source = results$sourceR[1:results$edge_countR],
+        target = results$targetR[1:results$edge_countR],
+        cellsize = dem@cellsize,
+        extent = dem@extent,
+        crs = dem@crs)
+  }
+)
+
+#' Dimensions of a FLOWobj
 #'
 #' @description
-#' `FLOWobj`is the constructor for the FLOWobj. It takes a GRIDobj from
-#' topotoolboxr or a SpatRaster from terra as input, computes flow direction
-#' information and saves them as an FLOWobj.
+#' Retrieve the dimensions of a \code{FLOWobj}.
 #'
-#' @param dem GRIDobj
+#' @param x A \code{FLOWobj} object.
 #'
-#' The GRIDobj that will be the basis of the computation.
-#'
-#' @param bc numeric array or matrix, optional
-#'
-#' Boundary conditions for sink filling. `bc` should match the shape of the DEM.
-#' Values of 1 indicate pixels that should be fixed to their values in the
-#' original DEM and values of 0 indicate pixels that should be filled.
-#'
-#' @param hybrid logical, optional
-#'
-#' Should hybrid reconstruction algorithm be used to fill sinks? Defaults to
-#' True. Hybrid reconstruction is faster but requires additional memory be
-#' allocated for a queue.
-#'
-#' @return FLOWobj
-#'
-#' An object containing vectors of source and target pixels for each edge and
-#' an empty SpatRaster storing the spatial information of the original DEM.
-#'
-#' @details
-#' Large intermediate arrays are created during the initialization process,
-#' which could lead to issues when using very large DEMs.
-#'
-#' @examples
-#'
-#' data(srtm_bigtujunga30m_utm11)
-#' DEM <- GRIDobj(srtm_bigtujunga30m_utm11)
-#' FD <- FLOWobj(DEM)
+#' @return A numeric vector of length 2: \code{c(nrow, ncol)}.
 #'
 #' @export
-FLOWobj <- function(dem,
-                    bc = NULL,
-                    hybrid = TRUE) {
-  # Input validation
-  dem <- processgrid(dem)
-  dem <- dem$r
-
-  # Initial computations
-  d <- get_grid_data(dem)
-  output <- single(length(d$z)) # Preallocate output for all computations
-  restore_nans <- FALSE
-
-  # fillsinks
-  if (!is.null(bc)) { ## Check requirements for user boundary conditions
-    if ((is.matrix(bc) || is.array(bc)) && !all(bc %in% c(0, 1))) {
-      # Check if bc is (matrix OR array) AND all values either 0 or 1
-      stop("Input 'bc' must be NULL, numeric matrix/array of 0s and 1s. ",
-           "Found class: '", paste(class(bc), collapse = "', '"), "'",
-           call. = FALSE)
-    }
-    if (!validatealignment(dem, bc)) {
-      # Check if dimensions match
-      stop("'dem' and 'bc' dimensions do not match.")
-    }
-    bc <- t(bc)
-  } else { # If the user does not provide bcs they are manually created
-    bc <- matrix(0, d$dims[1], d$dims[2])
-    # Missing data and borders are fixed to their original value
-    nans <- is.na(d$z)
-
-    bc[nans] <- 1
-    bc[1, ] <- 1
-    bc[, 1] <- 1
-    bc[nrow(bc), ] <- 1
-    bc[, ncol(bc)] <- 1
-
-    d$z[nans] <- -Inf
-    restore_nans <- TRUE
+setMethod(
+  "dim",
+  signature = "FLOWobj",
+  definition = function(x) {
+    unname(
+      c(
+        (dem@extent[4] - dem@extent[3])/dem@cellsize,
+        (dem@extent[2] - dem@extent[1])/dem@cellsize)
+      )
   }
-  ## Check requirements for hybrid (algorithm choice)
-  if (!is.logical(hybrid)) {
-    stop("'hybrid' must be logical.")
-  }
+)
 
-  ## Fillsink computation
-  if (hybrid) {
-    results <- .C(
-      "wrap_fillsinks_hybrid",
-      outputR = as.single(output), # float
-      as.single(d$z), # float
-      as.integer(bc), # uint8_t
-      as.integer(d$dims), # ptrdiff_t
-      NAOK = TRUE
-    )$outputR
-  } else {
-    results <- .C(
-      "wrap_fillsinks",
-      outputR = as.single(output), # float
-      as.single(d$z), # float
-      as.integer(bc), # uint8_t
-      as.integer(d$dims), # ptrdiff_t
-      NAOK = TRUE
-    )$outputR
-  }
-  filled <- results
-
-  if (restore_nans) {
-    d$z[nans] <- NA
-    filled[nans] <- NA
-  }
-
-  # identifyflats
-  results <- .C(
-    "wrap_identifyflats",
-    outputR = as.integer(output), # int32_t
-    as.single(filled), # float
-    as.integer(d$dims), # ptrdiff_t
-    NAOK = TRUE
-  )$outputR
-  flats <- results
-
-  # gwdt_computecosts
-  results <- .C(
-    "wrap_gwdt_computecosts",
-    costsR = as.single(output),
-    flatsR = as.integer(flats),
-    original_demR = as.single(d$z),
-    filled_demR = as.single(filled),
-    dimsR = as.integer(d$dims),
-    NAOK = TRUE
-  )$costsR
-
-  # gwdt
-  results <- .C(
-    "wrap_gwdt",
-    distR = as.single(output), # float
-    costsR = as.single(results), # float
-    flatsR = as.integer(flats), # int32_t
-    dimsR = as.integer(d$dims), # ptrdiff_t
-    NAOK = TRUE
-  )$distR
-
-  # flow_routing_d8_carve
-  results <- .C(
-    "wrap_flow_routing_d8_carve",
-    sourceR = as.integer(output), # ptrdiff_t
-    directionR = as.integer(output), # uint8_t
-    demR = as.single(filled), # float
-    distR = as.single(results), # float, results = distR from gwdt
-    flatsR = as.integer(flats), # uint32_t
-    dimsR = as.integer(d$dims), # ptrdiff_t
-    NAOK = TRUE
-  )
-
-  # Write output relevant for FLOWobj into SpatRaster
-  node <- dem
-  terra::values(node) <- results$sourceR
-  direction <- dem
-  terra::values(direction) <- results$directionR
-
-  # flow_routing_d8_edgelist
-  results <- .C(
-    "wrap_flow_routing_d8_edgelist",
-    edge_countR = integer(1),
-    sourceR = as.integer(output), # ptrdiff_t
-    targetR = as.integer(output), # ptrdiff_t
-    nodeR = as.integer(results$sourceR), # ptrdiff_t
-    directionR = as.integer(results$directionR), # uint8_t
-    dimsR = as.integer(d$dims), # ptrdiff_t
-    NAOK = TRUE
-  )
-
-  # Store spatial metadata
-  dempty <- terra::rast(nrows = terra::nrow(dem),
-                        ncols = terra::ncol(dem),
-                        ext = terra::ext(dem),
-                        crs = terra::crs(dem),
-                        nlyrs = terra::nlyr(dem))
-
-  # Create list representation of FLOWobj
-  fd <- list(source = results$sourceR[1:results$edge_countR],
-             target = results$targetR[1:results$edge_countR],
-             direction = direction,
-             stream = node,
-             #type = , # currently only single flow directions
-             raster = dempty)
-
-  # Assign class and return FLOWobj
-  class(fd) <- "FLOWobj"
-  return(fd)
-}
-
-#' FLOWobj dimensions
+#' Dimensions of a FLOWobj (cols, rows)
 #'
 #' @description
-#' `dim_cr.FLOWobj` computes the  dimensions of the underlying grid of the
-#' FLOWobj in the correct order for libtopotoolbox.
+#' Retrieve the dimensions of a \code{FLOWobj} in \code{(ncol, nrow)} order.
+#' This format is required for libtopotoolbox.
 #'
-#' @param x FLOWobj
+#' @param x A \code{FLOWobj} object
 #'
-#' FLOWobj for which to copmute the dimensions
+#' @return An integer vector of length 2: \code{c(ncol, nrow)}.
 #'
-#' @return numeric vector
+#' @seealso [dim()]
 #'
-#' Dimensions of the grid
-dim_cr.FLOWobj <- function(x) {
-  r <- x$raster
-  c(terra::ncol(r), terra::nrow(r))
-}
+#' @keywords internal
+#' @rdname dim_cr
+setMethod(
+  "dim_cr",
+  signature = "FLOWobj",
+  definition = function(x) {
+    rev(dim(x))
+  }
+)
 
-#' Unravel indices
+#' Unravel indices of a \code{FLOWobj}
 #'
 #' @description
-#' `unravel_index.FLOWobj` unravels the provided linear indices so they can be
+#' `unravel_index` unravels the provided linear indices so they can be
 #' used to index grids.
 #'
 #' @param ttobj FLOWobj
@@ -226,30 +102,34 @@ dim_cr.FLOWobj <- function(x) {
 #' Row indices and column indices of the provided flat indices
 #'
 #' @export
-unravel_index.FLOWobj <- function(ttobj, idxs) {
-  # Input checks
-  if (!(is.vector(idxs) ||
+setMethod(
+  "unravel_index",
+  signature = "FLOWobj",
+  definition = function(ttobj, idxs) {
+    # Input checks
+    if (!(is.vector(idxs) ||
           is.matrix(idxs) ||
           (is.array(idxs) && length(dim(idxs)) == 1))) {
-    stop("Input 'idxs' must be a one-dimensional vector, a matrix, or an
+      stop("Input 'idxs' must be a one-dimensional vector, a matrix, or an
     array.")
+    }
+    dims <- dim_cr(ttobj)
+    
+    # Calculate the strides for each dimension (row-major)
+    strides <- c(1, cumprod(dims[-length(dims)]))
+    
+    # Use outer division and modulo vectorized for each dimension
+    grid_indices <- sapply(rev(strides), function(s) {
+      (idxs %/% s) %% dims[length(strides) - which(rev(strides) == s) + 1]
+    })
+    grid_indices
   }
-  dims <- dim_cr(ttobj)
-
-  # Calculate the strides for each dimension (row-major)
-  strides <- c(1, cumprod(dims[-length(dims)]))
-
-  # Use outer division and modulo vectorized for each dimension
-  grid_indices <- sapply(rev(strides), function(s) {
-    (idxs %/% s) %% dims[length(strides) - which(rev(strides) == s) + 1]
-  })
-  grid_indices
-}
+)
 
 #' Unravel source indices
 #'
 #' @description
-#' `source_indices.FLOWobj` computes row and column indices of the sources of
+#' `source_indices` computes row and column indices of the sources of
 #' each edge in the flow network.
 #'
 #' @param ttobj FLOWobj
@@ -261,14 +141,18 @@ unravel_index.FLOWobj <- function(ttobj, idxs) {
 #' Row indices and column indices of the source pixels
 #'
 #' @export
-source_indices.FLOWobj <- function(ttobj) {
-  unravel_index(ttobj, ttobj$source)
-}
+setMethod(
+  "source_indices",
+  signature = "FLOWobj",
+  definition = function(ttobj) {
+    unravel_index(ttobj, ttobj@source)
+  }
+)
 
 #' Unravel target indices
 #'
 #' @description
-#' ``target_indices.FLOWobj` computes row and column indices of the targets of
+#' `target_indices.FLOWobj` computes row and column indices of the targets of
 #' each edge in the flow network.
 #'
 #' @param ttobj FLOWobj
@@ -280,9 +164,13 @@ source_indices.FLOWobj <- function(ttobj) {
 #' Row indices and column indices of the target pixels
 #'
 #' @export
-target_indices.FLOWobj <- function(ttobj) {
-  unravel_index(ttobj, ttobj$target)
-}
+setMethod(
+  "target_indices",
+  signature = "FLOWobj",
+  definition = function(ttobj) {
+    unravel_index(ttobj, ttobj@target)
+  }
+)
 
 #' FLOWobj node attribute list
 #'
@@ -303,9 +191,13 @@ target_indices.FLOWobj <- function(ttobj) {
 #' @return GRIDobj or array
 #'
 #' @export
-ezgetnal.FLOWobj <- function(ttobj, k) {
-  if (is.atomic(k) && length(k) == 1) {
-    return(array(k, dim = length(get_grid_data(ttobj$stream)$z)))
+setMethod(
+  "ezgetnal",
+  signature = "FLOWobj",
+  definition = function(ttobj, k) {
+    if (is.atomic(k) && length(k) == 1) {
+      return(array(k, dim = length(get_grid_data(ttobj$stream)$z)))
+    }
+    k
   }
-  k
-}
+)

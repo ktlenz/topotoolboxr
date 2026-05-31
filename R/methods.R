@@ -4,53 +4,6 @@
 #' `validateraster` checks whether a provided raster fulfills the requirements
 #' of a TopoToolbox GRIDobj.
 #'
-#' @param raster character | SpatRaster
-#'
-#' The input can be either a path to a file containing the raster or a
-#' SpatRaster from terra
-#'
-#' @return logical
-#'
-#' Returns TRUE if the raster fulfills the requirements
-validateraster <- function(raster) {
-  if (inherits(raster, "character")) {
-    # Check path validity
-    if (!file.exists(raster)) {
-      stop("File does not exist: '", raster, "'", call. = FALSE)
-    }
-    # Read the file as a SpatRaster
-    r <- terra::rast(raster)
-  } else if (inherits(raster, "SpatRaster")) {
-    r <- raster
-  } else {
-    stop("Input must be a file path (character) or SpatRaster object. ",
-         "Got class: '", paste(class(raster), collapse = "', '"), "'",
-         call. = FALSE)
-  }
-
-  # Raster checks
-  if (terra::nlyr(r) > 1) {
-    stop("Input must be single-layer SpatRaster. Found: ", terra::nlyr(r),
-         " layers", call. = FALSE)
-  }
-  if (!identical(terra::xres(r), terra::yres(r))) {
-    stop(sprintf("X/Y resolutions must be identical. Found: xres=%.3f,
-                  yres=%.3f", terra::xres(r), terra::yres(r)), call. = FALSE)
-  }
-  if (!identical(terra::crs(r), "")) {
-    if (terra::is.lonlat(r)) {
-      stop("Input must use projected CRS (not lon/lat).", call. = FALSE)
-    }
-  }
-  TRUE
-}
-
-#' Checks a SpatRaster for GRIDobj requirements
-#'
-#' @description
-#' `validateraster` checks whether a provided raster fulfills the requirements
-#' of a TopoToolbox GRIDobj.
-#'
 #' @param grid GRIDobj | SpatRaster
 #'
 #' Input must be either a GRIDobj or SpatRaster
